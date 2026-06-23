@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
-import { Form, Input, InputNumber, Select, Button, Table, Card, Modal, Space, Tag, Popconfirm } from "antd";
+import { Form, Input, InputNumber, Select, Button, Table, Card, Modal, Space, Tag, Popconfirm, DatePicker } from "antd";
 import { EditOutlined, DeleteOutlined, SaveOutlined, FileTextOutlined } from "@ant-design/icons";
+import dayjs from "dayjs";
 
 export default function VentasPage() {
     const [form] = Form.useForm();
@@ -9,17 +10,14 @@ export default function VentasPage() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingRecord, setEditingRecord] = useState(null);
 
-    // Estados para calcular totales estimados en vivo en el formulario de registro
     const precioWatch = Form.useWatch("precio", form) || 0;
     const cantidadWatch = Form.useWatch("cantidad", form) || 0;
     const totalEstimado = precioWatch * cantidadWatch;
 
-    // Estados para calcular totales estimados en vivo en el formulario de edición
     const editPrecioWatch = Form.useWatch("precio", editForm) || 0;
     const editCantidadWatch = Form.useWatch("cantidad", editForm) || 0;
     const editTotalEstimado = editPrecioWatch * editCantidadWatch;
 
-    // Cargar datos de LocalStorage al iniciar
     useEffect(() => {
         const ventasGuardadas = localStorage.getItem("SIST_VENTAS_DATA");
         if (ventasGuardadas) {
@@ -27,17 +25,17 @@ export default function VentasPage() {
         }
     }, []);
 
-    // Guardar en LocalStorage cada vez que cambie el listado
     const guardarEnLocalStorage = (nuevasVentas) => {
         setData(nuevasVentas);
         localStorage.setItem("SIST_VENTAS_DATA", JSON.stringify(nuevasVentas));
     };
 
-    // Registrar nueva venta
     const registrarVenta = (values) => {
         const nuevaVenta = {
             ...values,
-            key: Date.now().toString(), // ID único para el registro y el CRUD
+            key: Date.now().toString(),
+            // Guardamos la fecha en formato string YYYY-MM-DD para procesarla fácilmente
+            fecha: values.fecha ? values.fecha.format("YYYY-MM-DD") : dayjs().format("YYYY-MM-DD"),
             total: values.precio * values.cantidad
         };
         const nuevasVentas = [...data, nuevaVenta];
@@ -45,14 +43,15 @@ export default function VentasPage() {
         form.resetFields();
     };
 
-    // Abrir Modal de Edición cargando sus datos
     const abrirEditar = (record) => {
         setEditingRecord(record);
-        editForm.setFieldsValue(record);
+        editForm.setFieldsValue({
+            ...record,
+            fecha: dayjs(record.fecha)
+        });
         setIsModalOpen(true);
     };
 
-    // Guardar cambios del Modal
     const confirmarEdicion = () => {
         editForm.validateFields().then((values) => {
             const nuevasVentas = data.map((item) => {
@@ -60,6 +59,7 @@ export default function VentasPage() {
                     return {
                         ...item,
                         ...values,
+                        fecha: values.fecha ? values.fecha.format("YYYY-MM-DD") : item.fecha,
                         total: values.precio * values.cantidad
                     };
                 }
@@ -72,17 +72,23 @@ export default function VentasPage() {
         });
     };
 
-    // Eliminar registro
     const eliminarVenta = (key) => {
         const nuevasVentas = data.filter((item) => item.key !== key);
         guardarEnLocalStorage(nuevasVentas);
     };
 
-    // Calcular la sumatoria total del grid entero
     const totalGeneralTodasVentas = data.reduce((acc, item) => acc + (item.total || 0), 0);
 
-    // Definición de columnas de la tabla
+    // ORDENAR EL GRID: De mayor a menor por fecha (Más reciente primero)
+    const datosOrdenados = [...data].sort((a, b) => dayjs(b.fecha).unix() - dayjs(a.fecha).unix());
+
     const columns = [
+        {
+            title: "FECHA",
+            dataIndex: "fecha",
+            key: "fecha",
+            render: (text) => <span className="font-medium text-slate-600">{dayjs(text).format("DD/MM/YYYY")}</span>
+        },
         {
             title: "COD. CLIENTE",
             dataIndex: "codCliente",
@@ -91,35 +97,29 @@ export default function VentasPage() {
         },
         { title: "CLIENTE", dataIndex: "nombreCliente", key: "nombreCliente" },
         { title: "PRODUCTO", dataIndex: "producto", key: "producto" },
-        {
-            title: "CATEGORIA",
-            dataIndex: "categoria",
+        { 
+            title: "CATEGORIA", 
+            dataIndex: "categoria", 
             key: "categoria",
-            render: (cat) => {
-                let color = "geekblue";
-                if (cat === "Ropa") color = "magenta";
-                if (cat === "Alimentos" || cat === "Abarrotes") color = "green";
-                if (cat === "Bebidas") color = "orange";
-                return <Tag color={color}>{cat}</Tag>;
-            }
+            render: (cat) => <Tag color="geekblue">{cat}</Tag>
         },
-        {
-            title: "PRECIO",
-            dataIndex: "precio",
-            key: "precio",
-            render: (v) => `S/ ${Number(v).toFixed(2)}`
+        { 
+            title: "PRECIO", 
+            dataIndex: "precio", 
+            key: "precio", 
+            render: (v) => `S/ ${Number(v).toFixed(2)}` 
         },
         { title: "CANT.", dataIndex: "cantidad", key: "cantidad" },
-        {
-            title: "TOTAL",
-            dataIndex: "total",
-            key: "total",
+        { 
+            title: "TOTAL", 
+            dataIndex: "total", 
+            key: "total", 
             className: "font-semibold text-blue-600",
-            render: (v) => `S/ ${Number(v).toFixed(2)}`
+            render: (v) => `S/ ${Number(v).toFixed(2)}` 
         },
-        {
-            title: "FORMA PAGO",
-            dataIndex: "formaPago",
+        { 
+            title: "FORMA PAGO", 
+            dataIndex: "formaPago", 
             key: "formaPago",
             render: (fp) => <Tag color="purple">{fp}</Tag>
         },
@@ -128,21 +128,20 @@ export default function VentasPage() {
             key: "acciones",
             render: (_, record) => (
                 <Space size="middle">
-                    <Button
-                        type="text"
-                        icon={<EditOutlined className="text-amber-500 hover:text-amber-600" />}
-                        onClick={() => abrirEditar(record)}
+                    <Button 
+                        type="text" 
+                        icon={<EditOutlined className="text-amber-500 hover:text-amber-600" />} 
+                        onClick={() => abrirEditar(record)} 
                     />
                     <Popconfirm
                         title="¿Eliminar esta venta?"
-                        description="Esta acción restará el monto del total general."
                         onConfirm={() => eliminarVenta(record.key)}
                         okText="Sí"
                         cancelText="No"
                     >
-                        <Button
-                            type="text"
-                            icon={<DeleteOutlined className="text-rose-500 hover:text-rose-600" />}
+                        <Button 
+                            type="text" 
+                            icon={<DeleteOutlined className="text-rose-500 hover:text-rose-600" />} 
                         />
                     </Popconfirm>
                 </Space>
@@ -152,46 +151,39 @@ export default function VentasPage() {
 
     return (
         <div className="flex flex-col gap-6 max-w-7xl mx-auto">
-            {/* Card Formulario de Registro */}
-            <Card
-                title={<span className="text-blue-700 font-semibold text-lg flex items-center gap-2"><FileTextOutlined /> Registrar Nueva Venta</span>}
-                className="shadow-sm border-blue-100"
-                headStyle={{ backgroundColor: "#e6f4ff" }}
-            >
-                <Form form={form} layout="vertical" onFinish={registrarVenta} initialValues={{ cantidad: 1 }}>
+            <Form form={form} layout="vertical" onFinish={registrarVenta} initialValues={{ cantidad: 1, fecha: dayjs() }}>
+                {/* Card Formulario con Fecha al extremo derecho de la cabecera */}
+                <Card 
+                    title={
+                        <div className="flex justify-between items-center w-full flex-wrap gap-2">
+                            <span className="text-blue-700 font-semibold text-lg flex items-center gap-2">
+                                <FileTextOutlined /> Registrar Nueva Venta
+                            </span>
+                            <div className="flex items-center gap-2 font-normal text-sm">
+                                <span className="text-slate-600 font-medium">Fecha de Venta:</span>
+                                <Form.Item name="fecha" noStyle rules={[{ required: true, message: "Requerido" }]}>
+                                    <DatePicker format="DD/MM/YYYY" allowClear={false} style={{ width: 140 }} />
+                                </Form.Item>
+                            </div>
+                        </div>
+                    }
+                    className="shadow-sm border-blue-100"
+                    headStyle={{ backgroundColor: "#e6f4ff" }}
+                >
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                        <Form.Item
-                            label="COD. CLIENTE"
-                            name="codCliente"
-                            rules={[
-                                { required: true, message: "Requerido" },
-                                { max: 6, message: "Máximo 6 dígitos" }
-                            ]}
-                        >
+                        <Form.Item label="COD. CLIENTE" name="codCliente" rules={[{ required: true }, { max: 6 }]}>
                             <Input placeholder="Ej: 000123" maxLength={6} />
                         </Form.Item>
 
-                        <Form.Item
-                            label="NOMBRE CLIENTE"
-                            name="nombreCliente"
-                            rules={[{ required: true, message: "Requerido" }]}
-                        >
+                        <Form.Item label="NOMBRE CLIENTE" name="nombreCliente" rules={[{ required: true }]}>
                             <Input placeholder="Nombre completo" />
                         </Form.Item>
 
-                        <Form.Item
-                            label="PRODUCTO"
-                            name="producto"
-                            rules={[{ required: true, message: "Requerido" }]}
-                        >
+                        <Form.Item label="PRODUCTO" name="producto" rules={[{ required: true }]}>
                             <Input placeholder="Nombre del artículo" />
                         </Form.Item>
 
-                        <Form.Item
-                            label="CATEGORÍA"
-                            name="categoria"
-                            rules={[{ required: true, message: "Seleccione" }]}
-                        >
+                        <Form.Item label="CATEGORÍA" name="categoria" rules={[{ required: true }]}>
                             <Select placeholder="Seleccionar" options={[
                                 { value: "Electrónica", label: "Electrónica" },
                                 { value: "Ropa", label: "Ropa" },
@@ -202,27 +194,15 @@ export default function VentasPage() {
                             ]} />
                         </Form.Item>
 
-                        <Form.Item
-                            label="PRECIO (S/)"
-                            name="precio"
-                            rules={[{ required: true, message: "Requerido" }]}
-                        >
+                        <Form.Item label="PRECIO (S/)" name="precio" rules={[{ required: true }]}>
                             <InputNumber min={0} className="w-full" precision={2} placeholder="0.00" />
                         </Form.Item>
 
-                        <Form.Item
-                            label="CANTIDAD"
-                            name="cantidad"
-                            rules={[{ required: true, message: "Requerido" }]}
-                        >
+                        <Form.Item label="CANTIDAD" name="cantidad" rules={[{ required: true }]}>
                             <InputNumber min={1} className="w-full" precision={0} />
                         </Form.Item>
 
-                        <Form.Item
-                            label="FORMA DE PAGO"
-                            name="formaPago"
-                            rules={[{ required: true, message: "Seleccione" }]}
-                        >
+                        <Form.Item label="FORMA DE PAGO" name="formaPago" rules={[{ required: true }]}>
                             <Select placeholder="Seleccionar" options={[
                                 { value: "Efectivo", label: "Efectivo" },
                                 { value: "Tarjeta", label: "Tarjeta" },
@@ -246,18 +226,18 @@ export default function VentasPage() {
                             </span>
                         </div>
                     )}
-                </Form>
-            </Card>
+                </Card>
+            </Form>
 
-            {/* Card del Listado del Grid */}
-            <Card
+            {/* Listado con Ordenación Aplicada */}
+            <Card 
                 title={<span className="text-blue-700 font-semibold text-lg">Historial de Ventas Registradas</span>}
                 className="shadow-sm border-blue-100"
                 headStyle={{ backgroundColor: "#e6f4ff" }}
             >
-                <Table
-                    dataSource={data}
-                    columns={columns}
+                <Table 
+                    dataSource={datosOrdenados} 
+                    columns={columns} 
                     pagination={{ pageSize: 8, showTotal: (total) => `${total} ventas en total` }}
                     footer={() => (
                         <div className="flex justify-between items-center px-4 py-1 bg-blue-50 border border-blue-100 rounded-md">
@@ -268,7 +248,7 @@ export default function VentasPage() {
                 />
             </Card>
 
-            {/* Modal para Editar la venta seleccionada */}
+            {/* Modal de edición */}
             <Modal
                 title={<span className="text-blue-700 font-bold">Modificar Datos de la Venta</span>}
                 open={isModalOpen}
@@ -281,6 +261,9 @@ export default function VentasPage() {
             >
                 <Form form={editForm} layout="vertical" className="mt-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <Form.Item label="Fecha de la Venta" name="fecha" rules={[{ required: true }]}>
+                            <DatePicker format="DD/MM/YYYY" className="w-full" allowClear={false} />
+                        </Form.Item>
                         <Form.Item label="COD. CLIENTE" name="codCliente" rules={[{ required: true }, { max: 6 }]}>
                             <Input maxLength={6} />
                         </Form.Item>
